@@ -407,6 +407,7 @@ mem_kib() {
 	echo "$kb"
 }
 
+# shellcheck disable=SC2120
 capacity() { # capacity [KiB cores] — this machine's by default
 	local kb cores by_mem by_cpu n
 	kb=${1:-$(mem_kib)}
