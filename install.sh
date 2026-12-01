@@ -59,7 +59,11 @@ die() {
 }
 
 TMP=""
-cleanup() { if [ -n "$TMP" ]; then rm -rf "$TMP"; fi; }
+BUILD_TMP=""
+cleanup() {
+	if [ -n "$TMP" ]; then rm -rf "$TMP"; fi
+	if [ -n "$BUILD_TMP" ]; then rm -rf "$BUILD_TMP"; fi
+}
 trap cleanup EXIT
 
 usage() {
@@ -249,33 +253,46 @@ download_release() {
 }
 
 build_from_source() {
-	local cargo ref url
+	local cargo ref url btmp="$TMP"
+	# Omarchy/Arch mount /tmp as RAM tmpfs; build on /var/tmp so Cargo doesn't fill memory.
+	if [ "$(stat -f -c %T "$TMP" 2>/dev/null || true)" = tmpfs ] && [ -d /var/tmp ] && [ -w /var/tmp ]; then
+		BUILD_TMP=$(mktemp -d /var/tmp/vivant-build.XXXXXX)
+		btmp="$BUILD_TMP"
+	fi
+	if ! command -v cc >/dev/null && ! command -v gcc >/dev/null && ! command -v clang >/dev/null; then
+		info "安装 C 编译器（编译依赖）· Installing C compiler for source build"
+		if command -v apt-get >/dev/null; then
+			pkg_install gcc libc6-dev || true
+		elif command -v pacman >/dev/null || command -v dnf >/dev/null || command -v yum >/dev/null; then
+			pkg_install gcc || true
+		fi
+	fi
 	if command -v cargo >/dev/null && cargo --version 2>/dev/null | grep -Eq 'cargo 1\.(89|9[0-9]|[1-9][0-9][0-9])\.'; then
 		cargo=$(command -v cargo)
 		info "使用已安装的 Using installed $(cargo --version | awk '{print $1, $2}')"
 	else
 		info "下载 Rust 工具链（临时，用完删除）· Downloading the Rust toolchain (temporary, removed afterwards)"
-		fetch https://sh.rustup.rs "$TMP/rustup.sh" || die "无法下载 rustup · could not download rustup (RUSTUP_DIST_SERVER can point to a mirror)"
-		RUSTUP_HOME="$TMP/rustup" CARGO_HOME="$TMP/cargo" sh "$TMP/rustup.sh" -y -q --profile minimal --no-modify-path ||
+		fetch https://sh.rustup.rs "$btmp/rustup.sh" || die "无法下载 rustup · could not download rustup (RUSTUP_DIST_SERVER can point to a mirror)"
+		RUSTUP_HOME="$btmp/rustup" CARGO_HOME="$btmp/cargo" sh "$btmp/rustup.sh" -y -q --profile minimal --no-modify-path ||
 			die "无法安装 Rust 工具链 · could not install the Rust toolchain"
-		cargo="$TMP/cargo/bin/cargo"
+		cargo="$btmp/cargo/bin/cargo"
 	fi
 	if [ "$VERSION" = latest ]; then ref=main; else ref=$VERSION; fi
 	url="$REPO_URL/-/archive/$ref/vivant-$ref.tar.gz"
 	info "下载源码 Fetching source ($ref)"
-	fetch "$url" "$TMP/src.tgz" || die "无法下载源码 could not download source: $url"
-	mkdir -p "$TMP/src"
-	tar -C "$TMP/src" --strip-components=1 -xzf "$TMP/src.tgz"
-	[ -f "$TMP/src/Cargo.toml" ] || die "这个版本是 Go 写的，请去掉 --from-source 安装发布版 · this version predates the Rust rewrite; install the release instead (drop --from-source)"
+	fetch "$url" "$btmp/src.tgz" || die "无法下载源码 could not download source: $url"
+	mkdir -p "$btmp/src"
+	tar -C "$btmp/src" --strip-components=1 -xzf "$btmp/src.tgz"
+	[ -f "$btmp/src/Cargo.toml" ] || die "这个版本是 Go 写的，请去掉 --from-source 安装发布版 · this version predates the Rust rewrite; install the release instead (drop --from-source)"
 	local ver=$VERSION
 	[ "$ver" = latest ] && ver="main-$(date -u +%Y%m%d)"
 	info "编译中（小 VPS 上要几分钟，至少需要 1GB 内存或交换分区）· Building (a few minutes on a small VPS; needs 1 GB of RAM or swap)"
 	# lighter settings than the release build: less memory, faster
-	(cd "$TMP/src" && RUSTUP_HOME="${RUSTUP_HOME:-$TMP/rustup}" CARGO_HOME="${CARGO_HOME:-$TMP/cargo}" \
-		CARGO_TARGET_DIR="$TMP/target" CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+	(cd "$btmp/src" && RUSTUP_HOME="${RUSTUP_HOME:-$btmp/rustup}" CARGO_HOME="${CARGO_HOME:-$btmp/cargo}" \
+		CARGO_TARGET_DIR="$btmp/target" CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
 		VIVANT_VERSION=$ver "$cargo" build --release --locked --bin vivant -q) ||
 		die "编译失败 · build failed"
-	cp "$TMP/target/release/vivant" "$TMP/vivant"
+	cp "$btmp/target/release/vivant" "$TMP/vivant"
 	ok "已从源码编译 · Built from source"
 }
 
@@ -636,7 +653,8 @@ pkg_install() {
 	elif command -v zypper >/dev/null; then
 		zypper -q install -y "$@"
 	elif command -v pacman >/dev/null; then
-		pacman -Sy --noconfirm "$@" >/dev/null
+		pacman -S --needed --noconfirm "$@" >/dev/null ||
+			pacman -Sy --needed --noconfirm "$@" >/dev/null
 	else
 		return 1
 	fi
@@ -1066,7 +1084,11 @@ do_doctor() {
 			d_ok "tor 在运行 · tor running"
 		else
 			d_fail "tor 没有运行 · tor is not running"
-			d_fix "sudo systemctl restart tor; journalctl -u tor@default -n 30"
+			if systemctl cat tor@default.service >/dev/null 2>&1; then
+				d_fix "sudo systemctl restart tor; journalctl -u tor@default -n 30"
+			else
+				d_fix "sudo systemctl restart tor; journalctl -u tor -n 30"
+			fi
 		fi
 		if [ -n "$(onion_name)" ]; then d_ok "洋葱地址 onion address $(onion_name)"; else
 			d_fail "还没有洋葱地址 · no onion address yet"

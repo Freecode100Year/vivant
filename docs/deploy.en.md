@@ -4,7 +4,7 @@
 
 ## One-line install
 
-On a VPS (Debian, Ubuntu, the RHEL family or any other systemd Linux; x86_64, ARM64, ARMv7):
+On a VPS or server (Debian, Ubuntu, the RHEL family, Arch Linux / Omarchy, or any other systemd Linux; x86_64, ARM64, ARMv7):
 
 ```bash
 curl -fsSL https://gitlab.com/sj9292008133/vivant/-/raw/main/install.sh | sudo bash
@@ -89,6 +89,25 @@ vivant-windows-amd64.exe -addr :2222      # Windows; allow private networks when
 ```
 
 Others connect with `ssh -p 2222 guest@your-LAN-IP`. There's no installer, no systemd sandbox and no autostart; the host key is kept in `data/` in the current directory. Fine for testing and LANs — not recommended for the public internet.
+
+## Arch Linux / Omarchy
+
+[Omarchy](https://omarchy.org/) (Arch Linux based) and standard Arch Linux are both supported by the one-line installer above:
+
+- It uses `pacman` (for `--tor`), opens the port through Omarchy's default `ufw` firewall, and installs the sandboxed systemd unit.
+- With `--from-source`, if `/tmp` is a RAM `tmpfs` (the default on Omarchy), it automatically builds under `/var/tmp` on disk so compilation does not exhaust memory.
+
+If you prefer managing the server with `pacman`, build and install the package using [`deploy/arch/PKGBUILD`](../deploy/arch/PKGBUILD):
+
+```bash
+git clone https://gitlab.com/sj9292008133/vivant.git
+cd vivant/deploy/arch
+makepkg -si                      # pass -d if cargo comes from mise / rustup instead of pacman
+sudo systemctl enable --now vivant
+sudo ufw allow 2222/tcp          # open the chat port when ufw is active (default on Omarchy)
+```
+
+Configuration lives in `/etc/vivant.env`; remove with `sudo pacman -R vivant`.
 
 ## Migrating from Private-Talk Terminal
 

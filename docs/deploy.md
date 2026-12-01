@@ -4,7 +4,7 @@
 
 ## 一键安装
 
-在 VPS 上（Debian / Ubuntu / RHEL 系等任何 systemd Linux，x86_64、ARM64、ARMv7）：
+在 VPS 或服务器上（Debian / Ubuntu / RHEL 系 / Arch Linux / Omarchy 等任何 systemd Linux，x86_64、ARM64、ARMv7）：
 
 ```bash
 curl -fsSL https://gitlab.com/sj9292008133/vivant/-/raw/main/install.sh | sudo bash
@@ -89,6 +89,25 @@ vivant-windows-amd64.exe -addr :2222      # Windows；防火墙弹窗时允许�
 ```
 
 然后其他人用 `ssh -p 2222 guest@你的局域网IP` 连接。这种方式没有安装器、没有 systemd 沙箱、不会开机自启，主机密钥保存在当前目录的 `data/` 里，只适合测试和局域网，不建议对公网开放。
+
+## Arch Linux / Omarchy
+
+[Omarchy](https://omarchy.org/)（基于 Arch Linux）与标准 Arch Linux 均支持上面的一键安装脚本：
+
+- 脚本会自动识别 `pacman`（用于 `--tor` 安装 `tor`）、自动通过 Omarchy 默认启用的 `ufw` 放行端口、并安装带沙箱的 systemd 服务。
+- 若使用 `--from-source` 且 `/tmp` 为内存 `tmpfs`（Omarchy 默认），脚本会自动改用 `/var/tmp` 磁盘目录编译，避免写满内存。
+
+如果希望用系统包管理器管理，也可以用仓库里的 [`deploy/arch/PKGBUILD`](../deploy/arch/PKGBUILD) 本地打包安装：
+
+```bash
+git clone https://gitlab.com/sj9292008133/vivant.git
+cd vivant/deploy/arch
+makepkg -si                      # 若通过 mise / rustup 提供 cargo，可加 -d 跳过 pacman 依赖检查
+sudo systemctl enable --now vivant
+sudo ufw allow 2222/tcp          # Omarchy 默认开启 ufw 时按需放行端口
+```
+
+配置文件在 `/etc/vivant.env`，卸载执行 `sudo pacman -R vivant`。
 
 ## 从 Private-Talk Terminal 迁移
 

@@ -1,0 +1,67 @@
+# Maintainer: VIVANT contributors
+pkgname=vivant
+pkgver=0.12.6
+pkgrel=1
+pkgdesc='Anonymous chat room over SSH'
+arch=('x86_64' 'aarch64' 'armv7h')
+url='https://github.com/Freecode100Year/vivant'
+license=('MIT')
+depends=('glibc' 'systemd')
+makedepends=('cargo')
+optdepends=(
+  'tor: publish the chat room as a Tor onion service'
+  'ufw: firewall management used by default on Omarchy'
+)
+backup=('etc/vivant.env')
+# Keep GCC LTO off so ring / libmimalloc-sys static C objects link cleanly with Rust thin LTO.
+options=('!lto')
+source=()
+sha256sums=()
+
+build() {
+  local root="$startdir/../.."
+  cd "$root"
+  local v
+  v=$(tr -d ' \n' < VERSION)
+  export VIVANT_VERSION="v$v"
+
+  # Scale parallel jobs to available memory (~1.5 GB per job) so small VMs don't OOM;
+  # build inside the repo checkout instead of /tmp (RAM tmpfs on Omarchy).
+  local mem_kb cg jobs
+  mem_kb=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
+  cg=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo max)
+  [[ $cg =~ ^[0-9]+$ ]] && (( cg / 1024 < mem_kb )) && mem_kb=$(( cg / 1024 ))
+  jobs=$(( ${mem_kb:-0} / 1500000 ))
+  (( jobs < 1 )) && jobs=1
+  (( jobs > $(nproc) )) && jobs=$(nproc)
+
+  cargo build --release --locked --bin vivant -j "$jobs"
+}
+
+check() {
+  local root="$startdir/../.."
+  cd "$root"
+  cargo test --locked
+}
+
+package() {
+  local root="$startdir/../.."
+  local target_dir="${CARGO_TARGET_DIR:-$root/target}"
+  install -Dm755 "$target_dir/release/vivant" "$pkgdir/usr/bin/vivant"
+  sed 's#/usr/local/bin/vivant#/usr/bin/vivant#' "$root/deploy/vivant.service" \
+    | install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/system/vivant.service"
+  install -dm755 "$pkgdir/etc/vivant"
+  cat >"$pkgdir/etc/vivant.env" <<'EOF'
+# /etc/vivant.env — after editing: sudo systemctl restart vivant
+VIVANT_ADDR=:2222
+VIVANT_HEALTH_ADDR=127.0.0.1:2223
+#VIVANT_ADMIN_KEYS=/etc/vivant/admins.pub
+#VIVANT_ROOMS=general:大厅 Lobby,chinese:中文频道,english:English,technology:技术,anonymous:随便聊
+#VIVANT_BAN_FILE=/var/lib/vivant/bans.json
+#VIVANT_MOTD=/etc/vivant/motd.txt
+VIVANT_ARGS=-max-per-ip 3
+EOF
+  chmod 0644 "$pkgdir/etc/vivant.env"
+  install -Dm644 "$root/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 "$root/README.en.md" "$pkgdir/usr/share/doc/$pkgname/README.en.md"
+}
