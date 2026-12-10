@@ -1,6 +1,6 @@
 # Maintainer: VIVANT contributors
 pkgname=vivant
-pkgver=0.12.6
+pkgver=0.12.7
 pkgrel=1
 pkgdesc='Anonymous chat room over SSH'
 arch=('x86_64' 'aarch64' 'armv7h')

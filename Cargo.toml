@@ -26,7 +26,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 unicode-width = "0.2"
 unicode-general-category = "1.1"
-ureq = { version = "3", default-features = false, features = ["rustls"] }
+# Pinned to 3.5.x: ureq 3.6.0's "rustls" feature switched the provider to
+# aws-lc-rs (a C/cmake build), and this project is ring-only end to end.
+ureq = { version = "=3.5.2", default-features = false, features = ["rustls"] }
 
 # Android's own allocator is fine (and mimalloc's TLS setup doesn't suit bionic)
 [target.'cfg(not(target_os = "android"))'.dependencies]
