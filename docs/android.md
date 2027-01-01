@@ -32,12 +32,12 @@
 | 方式 | 需要什么 | 别人怎么进 |
 | --- | --- | --- |
 | **关闭** | — | 只有同一 Wi-Fi / 热点 |
-| **EasyTier**（不用服务器） | 什么都不用准备；App 自动生成网络名和密码 | 对方先装 [EasyTier](https://easytier.cn)，运行 App 里显示的那行命令，再 `ssh -p 2222 guest@127.0.0.1` |
+| **EasyTier** | 一个 EasyTier 节点（自己搭或别人分享的）；App 自动生成网络名和密码 | 对方先装 [EasyTier](https://easytier.cn)，运行 App 里显示的那行命令，再 `ssh -p 2222 guest@127.0.0.1` |
 
-**EasyTier：** 免费、点对点打洞，国内复杂 NAT 也能通；打不通时自动走公共中继（默认 `tcp://public.easytier.top:11010`，可在高级设置里换成自己的节点）。把网络名和密码发给想进来的人，「换一组」可以随时作废旧的。对方运行的命令类似：
+**EasyTier：** 免费、点对点打洞，国内复杂 NAT 也能通；打不通时走节点中继。EasyTier 官方的公共节点（`public.easytier.top`）已经停用，所以要先在高级设置里填一个节点：自己搭很简单，在任何有公网 IP 的服务器上运行 `easytier-core --network-name 任意名字 --network-secret 任意密码`，放行 11010 端口，节点就填 `tcp://服务器IP:11010`。把网络名和密码发给想进来的人，「换一组」可以随时作废旧的。对方运行的命令类似：
 
 ```
-easytier-core --no-tun -d --network-name vivant-xxxx --network-secret xxxx -p tcp://public.easytier.top:11010 --port-forward tcp://127.0.0.1:2222/10.144.144.1:2224
+easytier-core --no-tun -d --network-name vivant-xxxx --network-secret xxxx -p tcp://节点:11010 --port-forward tcp://127.0.0.1:2222/10.144.144.1:2224
 ssh -p 2222 guest@127.0.0.1
 ```
 
@@ -45,7 +45,7 @@ ssh -p 2222 guest@127.0.0.1
 
 **限额：** 经穿透进来的连接在服务器看来都来自本机，所以 App 让它们走单独的本地入口（`-relay-addr`），共用一组和 Tor 用户相同的宽松限额（同时 300 人、每分钟 120 个新连接），而不是挤在一个地址的小限额里。
 
-**隐私：** SSH 本身端到端加密，中继看不到聊天内容；但 EasyTier 公共中继能看到访客的 IP。对 IP 敏感的人，请用自己的 EasyTier 节点。
+**隐私：** SSH 本身端到端加密，中继看不到聊天内容；但 EasyTier 节点能看到访客的 IP。对 IP 敏感的人，请用自己的节点，别用陌生人分享的。
 
 外网访问只保留 EasyTier（以前的 FRP 选项已移除；之前选了 FRP 的，升级后外网访问为「关闭」，重新选 EasyTier 即可）。
 
@@ -62,7 +62,7 @@ ssh -p 2222 guest@127.0.0.1
 | 端口 | 默认 2222。`端口 + 1`（状态接口）和 `端口 + 2`（穿透入口）也会被占用，都只监听 127.0.0.1。 |
 | 最多同时在线 | 默认 100，手机性能足够撑起几百人，但电量和发热会上升。 |
 | 公共房间 | 同服务器的 `-rooms`，例如 `lobby:大厅,tech:技术`；留空用默认房间。 |
-| EasyTier 节点 | 默认 `tcp://public.easytier.top:11010`，可填自己的节点，多个用逗号分隔。 |
+| EasyTier 节点 | 用 EasyTier 时必填，例如 `tcp://服务器IP:11010`，多个用逗号分隔。 |
 | 额外参数 | 直接传给服务器的命令行参数，例如 `-history-ttl 24h -msg-rate 2`，全部参数见[部署与配置](deploy.md)。 |
 
 ## 隐私

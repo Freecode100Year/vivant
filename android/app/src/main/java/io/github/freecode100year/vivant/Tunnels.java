@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -53,6 +55,12 @@ final class Tunnels {
     // 2026-11-08T08:34:14.514Z INFO  CORE::INSTANCE::CONNECTION: [uuid] new peer added peer_id=1
     private static final Pattern ET_LINE = Pattern.compile("^\\d{4}-\\d\\d-\\d\\dT\\S+\\s+(\\w+)\\s+\\S+?:\\s+(?:\\[[0-9a-f-]{36}\\]\\s+)?(.*)$");
 
+    private static final Pattern ET_PEER = Pattern.compile("\\bpeer (added|removed) peer_id=(\\d+)");
+    /** Peers connected right now. Used on the output thread; cleared before a start. */
+    private static final Set<String> PEERS = ConcurrentHashMap.newKeySet();
+
+    static void reset() { PEERS.clear(); }
+
     /** Returns the line to show, or null to hide it (EasyTier's startup config dump). Updates ServerState. */
     static String onLine(String raw) {
         Matcher m = ET_LINE.matcher(raw);
@@ -62,6 +70,15 @@ final class Tunnels {
         if (msg.contains("new peer added") || msg.contains("new peer connection added")) {
             ServerState.tunnel = ServerState.TUNNEL_UP;
             ServerState.tunnelError = null;
+        }
+        // The last peer left (node down, network change): EasyTier reconnects by itself.
+        Matcher peer = ET_PEER.matcher(msg);
+        if (peer.find()) {
+            if (peer.group(1).equals("added")) PEERS.add(peer.group(2));
+            else PEERS.remove(peer.group(2));
+            if (PEERS.isEmpty() && ServerState.tunnel == ServerState.TUNNEL_UP) {
+                ServerState.tunnel = ServerState.TUNNEL_CONNECTING;
+            }
         }
         if (msg.length() > 180) msg = msg.substring(0, 180) + "…";
         String time = new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date());

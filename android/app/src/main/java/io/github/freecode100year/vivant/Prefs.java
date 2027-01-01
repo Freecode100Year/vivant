@@ -10,7 +10,6 @@ import java.util.UUID;
 final class Prefs {
     static final int DEFAULT_PORT = 2222;
     static final int DEFAULT_MAX_CLIENTS = 100;
-    static final String DEFAULT_ET_PEER = "tcp://public.easytier.top:11010";
 
     static final String TUNNEL_OFF = "off";
     static final String TUNNEL_EASYTIER = "easytier";
@@ -45,9 +44,21 @@ final class Prefs {
     }
     static String etName(Context c) { return generated(c, "et_name", "vivant-", 10); }
     static String etSecret(Context c) { return generated(c, "et_secret", "", 16); }
-    static String etPeer(Context c) {
-        String p = sp(c).getString("et_peer", "").trim();
-        return p.isEmpty() ? DEFAULT_ET_PEER : p;
+    /**
+     * EasyTier nodes to meet through; empty = none set yet. There is no default: the project shut
+     * its public node (public.easytier.top) down and its name no longer resolves.
+     */
+    static String etPeer(Context c) { return cleanPeers(sp(c).getString("et_peer", "")); }
+
+    /** Trims, and drops the retired public node in case someone typed or pasted it. */
+    static String cleanPeers(String s) {
+        StringBuilder sb = new StringBuilder();
+        for (String p : s.trim().split("[,\\s]+")) {
+            if (p.isEmpty() || p.contains("://public.easytier.top")) continue;
+            if (sb.length() > 0) sb.append(',');
+            sb.append(p);
+        }
+        return sb.toString();
     }
     static String etMachineId(Context c) {
         String id = sp(c).getString("et_machine_id", null);

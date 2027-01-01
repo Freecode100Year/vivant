@@ -170,6 +170,11 @@ public class MainActivity extends Activity {
         super.onResume();
         shownLog = -1;
         tick = 0;
+        // Android killed the app while the server was on (and did not restart it): bring it back,
+        // as the screen would otherwise say "starting" forever.
+        if (Prefs.running(this) && !ServerState.service) {
+            startForegroundService(new Intent(this, VivantService.class).setAction(VivantService.ACTION_START));
+        }
         ui.post(refresh);
     }
 
@@ -207,8 +212,15 @@ public class MainActivity extends Activity {
             maxClients.setError(getString(R.string.err_max));
             ok = false;
         }
-        if (!ok && advGroup.getVisibility() != View.VISIBLE) fold(advGroup, advToggle, R.string.adv_title, R.string.adv_title_open);
         String t = tunnelFromRadio();
+        String peers = Prefs.cleanPeers(etPeer.getText().toString());
+        boolean noPeer = Prefs.TUNNEL_EASYTIER.equals(t) && peers.isEmpty();
+        if (noPeer) ok = false;
+        if (!ok && advGroup.getVisibility() != View.VISIBLE) fold(advGroup, advToggle, R.string.adv_title, R.string.adv_title_open);
+        if (noPeer) {
+            etPeer.setError(getString(R.string.err_no_peer));
+            etPeer.requestFocus(); // scrolls to it and shows the message
+        }
         String name = etName.getText().toString().trim(), secret = etSecret.getText().toString().trim();
         if (Prefs.TUNNEL_EASYTIER.equals(t)) {
             if (name.isEmpty()) {
@@ -226,7 +238,7 @@ public class MainActivity extends Activity {
                 .putInt("max_clients", m)
                 .putString("rooms", rooms.getText().toString().trim())
                 .putString("extra_args", extra.getText().toString().trim())
-                .putString("et_peer", etPeer.getText().toString().trim())
+                .putString("et_peer", peers)
                 .putBoolean("autostart", autostart.isChecked())
                 .putString("tunnel", t)
                 .putString("et_name", name)
@@ -307,9 +319,13 @@ public class MainActivity extends Activity {
         int relay = p >= 1024 ? p + 2 : Prefs.relayPort(this);
         String cmd = null, hint = null;
         if (Prefs.TUNNEL_EASYTIER.equals(t)) {
-            String peer = etPeer.getText().toString().trim();
-            if (peer.isEmpty()) peer = Prefs.DEFAULT_ET_PEER;
-            peer = peer.split("[,\\s]+")[0];
+            String peer = Prefs.cleanPeers(etPeer.getText().toString()).split(",")[0];
+            if (peer.isEmpty()) {
+                netHint.setText(R.string.net_hint_no_peer);
+                netHint.setVisibility(View.VISIBLE);
+                netConnect.setVisibility(View.GONE);
+                return;
+            }
             cmd = "easytier-core --no-tun -d --network-name " + etName.getText().toString().trim()
                     + " --network-secret " + etSecret.getText().toString().trim()
                     + " -p " + peer

@@ -13,6 +13,8 @@ final class ServerState {
     // internet access (tunnel) state
     static final int TUNNEL_OFF = 0, TUNNEL_CONNECTING = 1, TUNNEL_UP = 2, TUNNEL_FAILED = 3;
 
+    /** The service is up (or coming up); false after Android killed the app. */
+    static volatile boolean service;
     static volatile boolean running;
     static volatile int online = -1;
     static volatile String error;
