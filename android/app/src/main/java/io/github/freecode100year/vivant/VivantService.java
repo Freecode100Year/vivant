@@ -39,6 +39,7 @@ public class VivantService extends Service {
     private static final String CHANNEL = "vivant";
     private static final int NOTIF_ID = 1;
     private static final int MAX_QUICK_FAILS = 3;
+    private static final long TUNNEL_PATIENCE_MS = 30_000;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Child server = new Child(main);
@@ -70,6 +71,8 @@ public class VivantService extends Service {
         Prefs.setRunning(this, true);
         if (!wanted) {
             wanted = true;
+            ServerState.service = true;
+            Child.killLeftovers("libvivant.so", "libeasytier.so");
             quickFails = 0;
             tunnelFails = 0;
             ServerState.error = null;
@@ -144,12 +147,23 @@ public class VivantService extends Service {
             if (Prefs.TUNNEL_OFF.equals(tunnelKind)) ServerState.tunnel = ServerState.TUNNEL_OFF;
             return;
         }
-        ServerState.tunnel = ServerState.TUNNEL_CONNECTING;
+        if (Prefs.etPeer(this).isEmpty()) { // set up before 0.12.8, which had a default node
+            ServerState.tunnel = ServerState.TUNNEL_FAILED;
+            ServerState.tunnelError = getString(R.string.err_no_peer);
+            return;
+        }
+        if (ServerState.tunnel != ServerState.TUNNEL_FAILED) ServerState.tunnel = ServerState.TUNNEL_CONNECTING;
+        watchTunnel();
+        Tunnels.reset();
         try {
             tunnel.start(Tunnels.command(this), tunnelDir(), env(), new Child.Listener() {
                 @Override
                 public void onLine(String line) {
+                    boolean up = ServerState.tunnel == ServerState.TUNNEL_UP;
                     String shown = Tunnels.onLine(line);
+                    if (up && ServerState.tunnel == ServerState.TUNNEL_CONNECTING) {
+                        main.post(VivantService.this::watchTunnel);
+                    }
                     if (shown != null) ServerState.log(shown);
                     if (ServerState.tunnel == ServerState.TUNNEL_UP) tunnelFails = 0;
                 }
@@ -162,6 +176,18 @@ public class VivantService extends Service {
             ServerState.tunnelError = getString(R.string.err_tunnel_start, e.getMessage());
         }
         updateNotification();
+    }
+
+    /** Still no node reached: say so. EasyTier keeps trying, and a success clears the error. */
+    private final Runnable tunnelOverdue = () -> {
+        if (!wanted || ServerState.tunnel != ServerState.TUNNEL_CONNECTING) return;
+        ServerState.tunnel = ServerState.TUNNEL_FAILED;
+        ServerState.tunnelError = getString(R.string.err_peer);
+    };
+
+    private void watchTunnel() {
+        main.removeCallbacks(tunnelOverdue);
+        if (wanted) main.postDelayed(tunnelOverdue, TUNNEL_PATIENCE_MS);
     }
 
     private void tunnelExited(int code) {
@@ -206,6 +232,7 @@ public class VivantService extends Service {
     private void stopAll() {
         boolean was = wanted || server.alive() || tunnel.alive();
         wanted = false;
+        ServerState.service = false;
         main.removeCallbacksAndMessages(null);
         if (poller != null) poller.interrupt();
         poller = null;

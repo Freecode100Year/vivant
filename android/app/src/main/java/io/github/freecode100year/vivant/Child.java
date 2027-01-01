@@ -5,6 +5,7 @@ import android.os.SystemClock;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -20,6 +21,31 @@ final class Child {
 
         /** Called on the main thread, only for a process that wasn't stopped with {@link #stop()}. */
         void onExit(int code, long uptimeMs);
+    }
+
+    /**
+     * Kills programs of ours left from an earlier run. They outlive the app when it is updated,
+     * force-stopped or killed for memory, and would keep the ports from the new ones.
+     */
+    static void killLeftovers(String... names) {
+        File[] procs = new File("/proc").listFiles((d, n) -> Character.isDigit(n.charAt(0)));
+        if (procs == null) return;
+        boolean any = false;
+        for (File d : procs) {
+            try (FileInputStream in = new FileInputStream(new File(d, "cmdline"))) {
+                byte[] buf = new byte[512];
+                int n = in.read(buf);
+                if (n <= 0) continue;
+                String argv0 = new String(buf, 0, n, StandardCharsets.UTF_8).split("\0", 2)[0];
+                for (String name : names) {
+                    if (!argv0.endsWith("/" + name)) continue;
+                    android.os.Process.killProcess(Integer.parseInt(d.getName()));
+                    any = true;
+                }
+            } catch (IOException | NumberFormatException ignored) { // gone, or not ours
+            }
+        }
+        if (any) SystemClock.sleep(200); // let the kernel free the ports
     }
 
     private final Handler main;

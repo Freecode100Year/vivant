@@ -32,12 +32,12 @@ Phones usually sit behind carrier NAT, so nobody outside can connect directly. P
 | Mode | What you need | How others join |
 | --- | --- | --- |
 | **Off** | — | same Wi-Fi / hotspot only |
-| **EasyTier** (no server) | nothing; the app makes up a network name and password | they install [EasyTier](https://easytier.cn), run the line the app shows, then `ssh -p 2222 guest@127.0.0.1` |
+| **EasyTier** | an EasyTier node (your own or one shared with you); the app makes up a network name and password | they install [EasyTier](https://easytier.cn), run the line the app shows, then `ssh -p 2222 guest@127.0.0.1` |
 
-**EasyTier:** free P2P hole punching that copes with China's layered NATs, falling back to a public relay (`tcp://public.easytier.top:11010` by default; use your own node under Advanced). Send the network name and password to whoever should join; **New pair** retires the old ones. Visitors run something like:
+**EasyTier:** free P2P hole punching that copes with China's layered NATs, falling back to a relay through the node. EasyTier's official public node (`public.easytier.top`) was shut down, so set a node under Advanced first. Running one is easy: on any server with a public IP run `easytier-core --network-name ANY --network-secret ANY`, open port 11010, and enter `tcp://SERVER_IP:11010`. Send the network name and password to whoever should join; **New pair** retires the old ones. Visitors run something like:
 
 ```
-easytier-core --no-tun -d --network-name vivant-xxxx --network-secret xxxx -p tcp://public.easytier.top:11010 --port-forward tcp://127.0.0.1:2222/10.144.144.1:2224
+easytier-core --no-tun -d --network-name vivant-xxxx --network-secret xxxx -p tcp://NODE:11010 --port-forward tcp://127.0.0.1:2222/10.144.144.1:2224
 ssh -p 2222 guest@127.0.0.1
 ```
 
@@ -62,7 +62,7 @@ EasyTier is the only internet access option (the FRP option was removed; if you 
 | Port | Default 2222. `port + 1` (status) and `port + 2` (tunnel entrance) are used too, both 127.0.0.1 only. |
 | Max online users | Default 100. A phone can carry a few hundred, at the cost of battery and heat. |
 | Public rooms | The server's `-rooms`, e.g. `lobby:Lobby,tech:Tech`; empty = default rooms. |
-| EasyTier nodes | Default `tcp://public.easytier.top:11010`; your own node(s), comma separated. |
+| EasyTier nodes | Required for EasyTier, e.g. `tcp://SERVER_IP:11010`; comma separated. |
 | Extra flags | Passed straight to the server, e.g. `-history-ttl 24h -msg-rate 2`; all flags in [Deployment and configuration](deploy.en.md). |
 
 ## Privacy

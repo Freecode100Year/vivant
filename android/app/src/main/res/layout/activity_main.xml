@@ -234,7 +234,7 @@
                 android:id="@+id/et_peer"
                 style="@style/Field"
                 android:fontFamily="monospace"
-                android:hint="@string/et_peer_default"
+                android:hint="@string/et_peer_example"
                 android:importantForAutofill="no"
                 android:inputType="textUri" />
 
